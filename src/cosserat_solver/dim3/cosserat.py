@@ -204,7 +204,7 @@ def greens_displacement_force(
         )
 
     # Compute squared velocities and cutoff frequency
-    _, c2_sq, _, c4_sq = dispersion.all_c_squared(
+    c1_sq, c2_sq, _, c4_sq = dispersion.all_c_squared(
         rho, lam, mu, nu, J, lam_c, mu_c, nu_c
     )
     w0_sq = dispersion.w0_squared(nu, J)
@@ -237,23 +237,35 @@ def greens_displacement_force(
     )
 
     # I_3 * \frac{\rho\paren{\lambda+\mu-\nu}}{4\pi(\lambda+2\mu)(\mu+\nu)} *
-    # \sum_{n=1,2,4} A_n \paren{\frac{\omega^2-\omega_0^2}{c_4^2}-\frac{j\omega_0^2}{4c_2^2c_4^2}-k_n^2}\paren{ik_nr-1}\frac{e^{ik_nr}}{r^3}
+    # \sum_{n=1,2,4} A_n \paren{\frac{\omega^2-\omega_0^2}{c_4^2}-\frac{j\omega_0^4}{4c_4^2(c_1^2-c_2^2)}-k_n^2}\paren{ik_nr-1}\frac{e^{ik_nr}}{r^3}
     term2_prefactor = -(lam + mu - nu) / (4 * np.pi * (lam + 2 * mu) * (mu + nu))
     # TODO: why negative?
     term2_n1 = (
-        ((omega**2 - w0_sq) / c4_sq - J * w0_sq / (4 * c2_sq * c4_sq) - k1_sq)
+        (
+            (omega**2 - w0_sq) / c4_sq
+            - J * w0_sq**2 / (4 * c4_sq * (c1_sq - c2_sq))
+            - k1_sq
+        )
         * (1j * k1 * R - 1)
         * np.exp(1j * k1 * R)
         / R**3
     )
     term2_n2 = (
-        ((omega**2 - w0_sq) / c4_sq - J * w0_sq / (4 * c2_sq * c4_sq) - k2_sq)
+        (
+            (omega**2 - w0_sq) / c4_sq
+            - J * w0_sq**2 / (4 * c4_sq * (c1_sq - c2_sq))
+            - k2_sq
+        )
         * (1j * k2 * R - 1)
         * np.exp(1j * k2 * R)
         / R**3
     )
     term2_n4 = (
-        ((omega**2 - w0_sq) / c4_sq - J * w0_sq / (4 * c2_sq * c4_sq) - k4_sq)
+        (
+            (omega**2 - w0_sq) / c4_sq
+            - J * w0_sq**2 / (4 * c4_sq * (c1_sq - c2_sq))
+            - k4_sq
+        )
         * (1j * k4 * R - 1)
         * np.exp(1j * k4 * R)
         / R**3
@@ -265,22 +277,34 @@ def greens_displacement_force(
     )
 
     # - \hat{r} \hat{r}^T \frac{\rho\paren{\lambda+\mu-\nu}}{4\pi(\lambda+2\mu)(\mu+\nu)} *
-    # \sum_{n=1,2,4} A_n \paren{\frac{\omega^2-\omega_0^2}{c_4^2}-\frac{j\omega_0^2}{4c_2^2c_4^2}-k_n^2}\paren{-k_n^2r^2-3ik_nr+3} \frac{e^{ik_nr}}{r^3}
+    # \sum_{n=1,2,4} A_n \paren{\frac{\omega^2-\omega_0^2}{c_4^2}-\frac{j\omega_0^4}{4c_4^2(c_1^2-c_2^2)}-k_n^2}\paren{-k_n^2r^2-3ik_nr+3} \frac{e^{ik_nr}}{r^3}
     term3_prefactor = -(lam + mu - nu) / (4 * np.pi * (lam + 2 * mu) * (mu + nu))
     term3_n1 = (
-        ((omega**2 - w0_sq) / c4_sq - J * w0_sq / (4 * c2_sq * c4_sq) - k1_sq)
+        (
+            (omega**2 - w0_sq) / c4_sq
+            - J * w0_sq**2 / (4 * c4_sq * (c1_sq - c2_sq))
+            - k1_sq
+        )
         * (-k1_sq * R**2 - 3j * k1 * R + 3)
         * np.exp(1j * k1 * R)
         / R**3
     )
     term3_n2 = (
-        ((omega**2 - w0_sq) / c4_sq - J * w0_sq / (4 * c2_sq * c4_sq) - k2_sq)
+        (
+            (omega**2 - w0_sq) / c4_sq
+            - J * w0_sq**2 / (4 * c4_sq * (c1_sq - c2_sq))
+            - k2_sq
+        )
         * (-k2_sq * R**2 - 3j * k2 * R + 3)
         * np.exp(1j * k2 * R)
         / R**3
     )
     term3_n4 = (
-        ((omega**2 - w0_sq) / c4_sq - J * w0_sq / (4 * c2_sq * c4_sq) - k4_sq)
+        (
+            (omega**2 - w0_sq) / c4_sq
+            - J * w0_sq**2 / (4 * c4_sq * (c1_sq - c2_sq))
+            - k4_sq
+        )
         * (-k4_sq * R**2 - 3j * k4 * R + 3)
         * np.exp(1j * k4 * R)
         / R**3

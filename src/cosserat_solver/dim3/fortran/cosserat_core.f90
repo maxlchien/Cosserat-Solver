@@ -59,7 +59,7 @@ contains
     real(rk) :: R
     real(rk) :: R_hat(3)
 
-    real(rk) :: c2_sq, c4_sq, w0_sq
+    real(rk) :: c1_sq, c2_sq, c4_sq, w0_sq
     complex(rk) :: k1_sq, k2_sq, k4_sq
     complex(rk) :: k1_val, k2_val, k4_val
     complex(rk) :: A1, A2, A4
@@ -82,6 +82,7 @@ contains
     R = sqrt(sum(x**2))
     R_hat = x / R
 
+    c1_sq = c1_squared(rho, lam, mu)
     c2_sq = c2_squared(rho, mu, nu)
     c4_sq = c4_squared(J, mu_c, nu_c)
     w0_sq = w0_squared(nu, J)
@@ -106,24 +107,24 @@ contains
         identity(3)
 
     ! I_3 * \frac{\rho\paren{\lambda+\mu-\nu}}{4\pi(\lambda+2\mu)(\mu+\nu)} *
-    ! \sum_{n=1,2,4} A_n \paren{\frac{\omega^2-\omega_0^2}{c_4^2}-\frac{j\omega_0^2}{4c_2^2c_4^2}-k_n^2}\paren{ik_nr-1}\frac{e^{ik_nr}}{r^3}
+    ! \sum_{n=1,2,4} A_n \paren{\frac{\omega^2-\omega_0^2}{c_4^2}-\frac{j\omega_0^4}{4c_4^2(c_1^2-c_2^2)}-k_n^2}\paren{ik_nr-1}\frac{e^{ik_nr}}{r^3}
     term2_prefactor = -(lam + mu - nu) / (4.0_rk * pi * (lam + 2.0_rk * mu) * (mu + nu))
-    term2_n1 = ((omega**2 - w0_sq) / c4_sq - J * w0_sq / (4.0_rk * c2_sq * c4_sq) - k1_sq) * &
+    term2_n1 = ((omega**2 - w0_sq) / c4_sq - J * w0_sq**2 / (4.0_rk * c4_sq * (c1_sq - c2_sq)) - k1_sq) * &
         ((0.0_rk, 1.0_rk) * k1_val * R - 1.0_rk) * exp((0.0_rk, 1.0_rk) * k1_val * R) / R**3
-    term2_n2 = ((omega**2 - w0_sq) / c4_sq - J * w0_sq / (4.0_rk * c2_sq * c4_sq) - k2_sq) * &
+    term2_n2 = ((omega**2 - w0_sq) / c4_sq - J * w0_sq**2 / (4.0_rk * c4_sq * (c1_sq - c2_sq)) - k2_sq) * &
         ((0.0_rk, 1.0_rk) * k2_val * R - 1.0_rk) * exp((0.0_rk, 1.0_rk) * k2_val * R) / R**3
-    term2_n4 = ((omega**2 - w0_sq) / c4_sq - J * w0_sq / (4.0_rk * c2_sq * c4_sq) - k4_sq) * &
+    term2_n4 = ((omega**2 - w0_sq) / c4_sq - J * w0_sq**2 / (4.0_rk * c4_sq * (c1_sq - c2_sq)) - k4_sq) * &
         ((0.0_rk, 1.0_rk) * k4_val * R - 1.0_rk) * exp((0.0_rk, 1.0_rk) * k4_val * R) / R**3
     term2 = term2_prefactor * (A1 * term2_n1 + A2 * term2_n2 + A4 * term2_n4) * identity(3)
 
     ! - \hat{r} \hat{r}^T \frac{\rho\paren{\lambda+\mu-\nu}}{4\pi(\lambda+2\mu)(\mu+\nu)} *
-    ! \sum_{n=1,2,4} A_n \paren{\frac{\omega^2-\omega_0^2}{c_4^2}-\frac{j\omega_0^2}{4c_2^2c_4^2}-k_n^2}\paren{-k_n^2r^2-3ik_nr+3} \frac{e^{ik_nr}}{r^3}
+    ! \sum_{n=1,2,4} A_n \paren{\frac{\omega^2-\omega_0^2}{c_4^2}-\frac{j\omega_0^4}{4c_4^2(c_1^2-c_2^2)}-k_n^2}\paren{-k_n^2r^2-3ik_nr+3} \frac{e^{ik_nr}}{r^3}
     term3_prefactor = -(lam + mu - nu) / (4.0_rk * pi * (lam + 2.0_rk * mu) * (mu + nu))
-    term3_n1 = ((omega**2 - w0_sq) / c4_sq - J * w0_sq / (4.0_rk * c2_sq * c4_sq) - k1_sq) * &
+    term3_n1 = ((omega**2 - w0_sq) / c4_sq - J * w0_sq**2 / (4.0_rk * c4_sq * (c1_sq - c2_sq)) - k1_sq) * &
         (-k1_sq * R**2 - 3.0_rk * (0.0_rk, 1.0_rk) * k1_val * R + 3.0_rk) * exp((0.0_rk, 1.0_rk) * k1_val * R) / R**3
-    term3_n2 = ((omega**2 - w0_sq) / c4_sq - J * w0_sq / (4.0_rk * c2_sq * c4_sq) - k2_sq) * &
+    term3_n2 = ((omega**2 - w0_sq) / c4_sq - J * w0_sq**2 / (4.0_rk * c4_sq * (c1_sq - c2_sq)) - k2_sq) * &
         (-k2_sq * R**2 - 3.0_rk * (0.0_rk, 1.0_rk) * k2_val * R + 3.0_rk) * exp((0.0_rk, 1.0_rk) * k2_val * R) / R**3
-    term3_n4 = ((omega**2 - w0_sq) / c4_sq - J * w0_sq / (4.0_rk * c2_sq * c4_sq) - k4_sq) * &
+    term3_n4 = ((omega**2 - w0_sq) / c4_sq - J * w0_sq**2 / (4.0_rk * c4_sq * (c1_sq - c2_sq)) - k4_sq) * &
         (-k4_sq * R**2 - 3.0_rk * (0.0_rk, 1.0_rk) * k4_val * R + 3.0_rk) * exp((0.0_rk, 1.0_rk) * k4_val * R) / R**3
     term3 = term3_prefactor * (A1 * term3_n1 + A2 * term3_n2 + A4 * term3_n4) * outer_product(R_hat, R_hat)
 
