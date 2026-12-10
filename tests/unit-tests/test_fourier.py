@@ -387,18 +387,29 @@ def test_cont_ifft_axis_with_trailing_tensor_dims():
     np.testing.assert_allclose(batched[..., 0, 1], 0.0, atol=1e-12)
 
 
-def test_cont_ifft_axis_scalar_fallback():
-    """A scalar-only callback (forces the non-vectorized branch) respects axis."""
-    fhats = [pair[1] for pair in _AXIS_PAIRS]
+def test_cont_ifft_requires_vectorized_fhat():
+    """A scalar-only callback is called once with the whole array; its error propagates
+    (there is no silent per-frequency fallback)."""
 
     def scalar_fhat(omega):
         if isinstance(omega, np.ndarray):
             msg = "scalar only"
             raise TypeError(msg)
-        return np.array([fh(omega) for fh in fhats])  # shape (n_signals,)
+        return omega
 
-    _, axis1 = cont_ifft(scalar_fhat, dict(_AXIS_PARAMS), axis=1)
-    _, axis0 = cont_ifft(scalar_fhat, dict(_AXIS_PARAMS), axis=0)
+    with pytest.raises(TypeError, match="scalar only"):
+        cont_ifft(scalar_fhat, dict(_AXIS_PARAMS), axis=1)
+
+
+def test_cont_ifft_axis_with_vectorized_wrapper():
+    """Wrapping a scalar function with a loop gives the same result on any axis."""
+    fhats = [pair[1] for pair in _AXIS_PAIRS]
+
+    def stacked(omega):  # (n_omega, n_signals)
+        return np.array([[fh(w) for fh in fhats] for w in omega])
+
+    _, axis0 = cont_ifft(stacked, dict(_AXIS_PARAMS), axis=0)
+    _, axis1 = cont_ifft(lambda omega: stacked(omega).T, dict(_AXIS_PARAMS), axis=1)
 
     # axis0: (N, n_signals); axis1: (n_signals, N)
     np.testing.assert_allclose(axis1, np.moveaxis(axis0, 0, 1), rtol=1e-10, atol=1e-12)

@@ -7,10 +7,9 @@ from loguru import logger
 
 import cosserat_solver.fourier as fourier
 from cosserat_solver import consts
-from cosserat_solver.greens_wrapper import (
-    FORTRAN_AVAILABLE,
-    evaluate_greens_points_fortran,
-)
+from cosserat_solver.consts import Backend, OpenMP
+from cosserat_solver.greens import GreensFunction, fortran_available
+from cosserat_solver.material import Material
 from cosserat_solver.source import SourceSpectrum
 
 
@@ -237,7 +236,7 @@ def compute_source_radial_tensor(
         logger.error(err)
         raise ValueError(err)
 
-    if not (use_fortran and FORTRAN_AVAILABLE):
+    if not (use_fortran and fortran_available(dim, material_type)):
         err = (
             "Spherical wavefields require the Fortran backend "
             "(the Python/mpmath path is orders of magnitude too slow)."
@@ -259,6 +258,13 @@ def compute_source_radial_tensor(
             logger.error(err)
             raise ValueError(err)
 
+    greens = GreensFunction(
+        Material.from_dict(material_params, material_type),
+        dim=dim,
+        backend=Backend.FORTRAN,
+        openmp=OpenMP.from_flags(force_use_openmp, force_no_openmp),
+    )
+
     n_radii = radii.shape[0]
     chunk = radial_chunk_size if radial_chunk_size is not None else n_radii
 
@@ -275,17 +281,9 @@ def compute_source_radial_tensor(
         )
 
         def f_hat(omega_array: np.ndarray, points: np.ndarray = points) -> np.ndarray:
-            # (n_chunk, n_omega, 6, 6)
-            G = evaluate_greens_points_fortran(
-                points,
-                dim,
-                omega_array,
-                material_params,
-                material_type,
-                force_use_openmp=force_use_openmp,
-                force_no_openmp=force_no_openmp,
-            )
-            # Apply the source spectrum exactly once (the batched backend does not).
+            # (n_chunk, n_omega, 6, 6), one native call for the whole chunk.
+            G = greens.evaluate(points, omega_array)
+            # The Green's function excludes the Source; apply its spectrum here.
             return G * source.spectrum_vectorized(omega_array)[None, :, None, None]
 
         # axis=1 is the frequency/time axis: g_time is (n_chunk, N, 6, 6). The full

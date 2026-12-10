@@ -23,9 +23,12 @@ from cosserat_solver.greens_wrapper import (
     evaluate_greens_points_fortran,
 )
 
-pytestmark = pytest.mark.skipif(
-    not FORTRAN_AVAILABLE, reason="Fortran backend not available"
-)
+# evaluate_greens_points_fortran is a deprecated shim over cosserat_solver.greens;
+# these tests keep covering it until it is removed.
+pytestmark = [
+    pytest.mark.skipif(not FORTRAN_AVAILABLE, reason="Fortran backend not available"),
+    pytest.mark.filterwarnings("ignore::DeprecationWarning"),
+]
 
 
 MATERIAL_PARAMS = {

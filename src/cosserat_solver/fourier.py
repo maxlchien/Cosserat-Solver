@@ -238,7 +238,7 @@ def cont_irfft(func, simulation_params: dict) -> tuple[np.ndarray, np.ndarray]:
 
 
 def cont_ifft(
-    f_hat: Callable[[float], complex] | Callable[[np.ndarray], np.ndarray],
+    f_hat: Callable[[np.ndarray], np.ndarray],
     simulation_params: dict,
     axis: int = 0,
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -252,12 +252,11 @@ def cont_ifft(
     Parameters
     ----------
     f_hat : callable
-        Function with signature f_hat(omega: float) -> complex or vectorized as f_hat(omega: np.ndarray) -> np.ndarray
-        Returns the continuous Fourier transform at angular frequency omega.
+        Vectorized function f_hat(omega: np.ndarray) -> np.ndarray, called once with the
+        whole frequency array. Returns the continuous Fourier transform at each angular
+        frequency, with the frequency dimension on ``axis`` of its output. Wrap a
+        scalar-only function with ``np.vectorize`` (or a loop) before passing it.
         Should be conjugate symmetric (f_hat(-ω) = conj(f_hat(ω))) for real signals.
-        When ``axis`` is nonzero the vectorized form must place the frequency
-        dimension on that axis of its output. The scalar-fallback form is
-        unaffected (its per-frequency outputs are stacked onto ``axis``).
     simulation_params : dict
         Dictionary containing:
         - 'N': int, number of output samples in time domain
@@ -295,20 +294,8 @@ def cont_ifft(
     expanded_time = _oversampled_time_array(simulation_params)
     omega_array = _omega_array(simulation_params)
 
-    try:
-        # vectorized: frequency dimension expected on `axis`
-        freq_samples = np.asarray(f_hat(omega_array))
-        vectorized = True
-    except Exception:
-        # nonvectorized: per-frequency outputs stacked on axis 0
-        freq_samples = np.array([f_hat(omega) for omega in omega_array])
-        vectorized = False
-
-    # Normalize axis against the full (frequency-included) dimensionality, then
-    # move the stacked frequency axis into place for the scalar-fallback branch.
+    freq_samples = np.asarray(f_hat(omega_array))
     axis = axis % freq_samples.ndim
-    if not vectorized and axis != 0:
-        freq_samples = np.moveaxis(freq_samples, 0, axis)
 
     # Guard against caller shape mistakes while still permitting the length-1
     # broadcast forms exercised by the existing degenerate tests.

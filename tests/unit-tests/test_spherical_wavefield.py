@@ -13,10 +13,8 @@ import numpy as np
 import pytest
 
 from cosserat_solver import consts
-from cosserat_solver.greens_wrapper import (
-    FORTRAN_AVAILABLE,
-    evaluate_greens_fortran,
-)
+from cosserat_solver.greens import GreensFunction, fortran_available
+from cosserat_solver.material import Material
 from cosserat_solver.ricker import Ricker3D
 from cosserat_solver.spherical_wavefield import (
     _resolve_t0,
@@ -179,7 +177,8 @@ def test_radial_tensor_no_fortran_raises():
 # ---------------------------------------------------------------------------
 
 pytest_fortran = pytest.mark.skipif(
-    not FORTRAN_AVAILABLE, reason="Fortran backend not available"
+    not fortran_available(consts.DIMENSION_3D, consts.MATERIAL_TYPE_COSSERAT),
+    reason="Fortran backend not available",
 )
 
 
@@ -394,12 +393,10 @@ def test_rotation_covariance(material_type):
     x_axis = np.array([r, 0.0, 0.0])
     x_rot = r * _r_hat(theta[0], phi[0])
 
-    G_axis = evaluate_greens_fortran(
-        x_axis, consts.DIMENSION_3D, omega, MATERIAL_PARAMS, material_type
+    greens = GreensFunction(
+        Material.from_dict(MATERIAL_PARAMS, material_type), backend="fortran"
     )
-    G_rot = evaluate_greens_fortran(
-        x_rot, consts.DIMENSION_3D, omega, MATERIAL_PARAMS, material_type
-    )
+    G_axis, G_rot = greens.evaluate(np.stack([x_axis, x_rot]), omega)
 
     expected = np.einsum("ab,wbc,dc->wad", D, G_axis, D)  # D @ G @ D.T
     np.testing.assert_allclose(G_rot, expected, rtol=1e-9, atol=1e-12)
