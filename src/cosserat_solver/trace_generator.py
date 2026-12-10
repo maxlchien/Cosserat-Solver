@@ -7,7 +7,9 @@ from loguru import logger
 
 import cosserat_solver.consts as consts
 import cosserat_solver.fourier as fourier
-from cosserat_solver.greens_wrapper import get_greens_callback
+from cosserat_solver.consts import Backend, OpenMP, Precision
+from cosserat_solver.greens import GreensFunction
+from cosserat_solver.material import Material
 from cosserat_solver.source import SourceSpectrum
 
 channels_2d = ["XX.semd", "XZ.semd", "XY.semr"]
@@ -54,6 +56,8 @@ def generate_trace(
     use_fortran=True,
     force_use_openmp: bool = False,
     force_no_openmp: bool = False,
+    precision: Precision | str | None = None,
+    openmp: OpenMP | str | None = None,
 ):
     """
     Generate a time-domain trace from the given parameters.
@@ -98,6 +102,13 @@ def generate_trace(
         If True, force OpenMP parallelization even for small arrays.
     force_no_openmp: bool
         If True, disable OpenMP parallelization even for large arrays.
+    precision: Precision | str | None
+        Precision of the Green's function evaluation: "quad" or "double". None (default)
+        uses the backend's own precision (quad for Fortran). A precision the backend
+        cannot provide raises ValueError.
+    openmp: OpenMP | str | None
+        OpenMP policy: "auto", "on" or "off". An alternative to force_use_openmp /
+        force_no_openmp; pass one or the other, not both.
 
     Returns:
     times: np.ndarray
@@ -128,6 +139,22 @@ def generate_trace(
         logger.error(err)
         raise ValueError(err)
 
+    if openmp is not None and (force_use_openmp or force_no_openmp):
+        err = "Pass either openmp or force_use_openmp/force_no_openmp, not both."
+        logger.error(err)
+        raise ValueError(err)
+    if openmp is None:
+        openmp = OpenMP.from_flags(force_use_openmp, force_no_openmp)
+
+    greens = GreensFunction(
+        Material.from_dict(material_params, material_type),
+        dim=dim,
+        backend=Backend.AUTO if use_fortran else Backend.PYTHON,
+        openmp=openmp,
+        precision=precision,
+        digits_precision=digits_precision,
+    )
+
     channels_without_prefix = channels_2d if dim == 2 else channels_3d
     prefix = get_prefix(simulation_params.get("dt"))
 
@@ -149,17 +176,18 @@ def generate_trace(
             logger.debug("t0 not specified in simulation_params, using source.t0()")
             simulation_params_editable["t0"] = source.t0()
 
-        frequency_domain_func = get_greens_callback(
-            receiver.get("location") - source.location(),
-            dim,
-            material_params,
-            source,
-            use_fortran,
-            material_type,
-            digits_precision=digits_precision,
-            force_use_openmp=force_use_openmp,
-            force_no_openmp=force_no_openmp,
-        )
+        offset = np.asarray(receiver.get("location"), dtype=float) - source.location()
+
+        def frequency_domain_func(
+            omega: np.ndarray,
+            offset: np.ndarray = offset,
+            source: SourceSpectrum = source,
+        ) -> np.ndarray:
+            # Green's function times the Source spectrum, shape (n_omega, c, c)
+            return (
+                greens.evaluate(offset[None, :], omega)[0]
+                * source.spectrum_vectorized(omega)[:, None, None]
+            )
 
         times, greens_time = fourier.cont_ifft(
             frequency_domain_func, simulation_params_editable

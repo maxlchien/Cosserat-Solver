@@ -757,6 +757,7 @@ def greens_mixed_force_points_vectorized(
     nu_c: float,
     force_use_openmp: bool = False,
     force_no_openmp: bool = False,
+    precision: int = 128,
 ) -> np.ndarray:
     """
     Compute the mixed-force Green's function over a batch of positions and frequencies.
@@ -792,6 +793,8 @@ def greens_mixed_force_points_vectorized(
     force_no_openmp : bool, default=False
         If True, disable OpenMP parallelization even for large arrays.
         Mutually exclusive with force_use_openmp.
+    precision : int, default=128
+        Bit width of the Fortran evaluation: 128 (quad, the reference) or 64 (double).
 
     Returns
     -------
@@ -808,6 +811,9 @@ def greens_mixed_force_points_vectorized(
     # Validate mutual exclusivity
     if force_use_openmp and force_no_openmp:
         err = "force_use_openmp and force_no_openmp are mutually exclusive"
+        raise ValueError(err)
+    if precision not in (64, 128):
+        err = f"precision must be 64 (double) or 128 (quad) bits, got {precision!r}"
         raise ValueError(err)
 
     points = np.ascontiguousarray(points, dtype=np.float64)
@@ -845,6 +851,7 @@ def greens_mixed_force_points_vectorized(
         nu_c,
         int(force_use_openmp),
         int(force_no_openmp),
+        int(precision),
         out_real,
         out_imag,
     )

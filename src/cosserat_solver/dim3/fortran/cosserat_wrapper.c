@@ -37,6 +37,7 @@ void greens_mixed_force_points_vectorized_wrapper(double points[/* 3 * n_points 
                                             double rho, double lam, double mu, double nu,
                                             double J, double lam_c, double mu_c, double nu_c,
                                             int force_use_openmp, int force_no_openmp,
+                                            int precision /* bits: 64 or 128 */,
                                             double G_real[/* n_omega * 6 * 6 * n_points */],
                                             double G_imag[/* n_omega * 6 * 6 * n_points */]);
 
@@ -356,13 +357,18 @@ static PyObject* py_greens_mixed_force_points_vectorized(PyObject* self, PyObjec
     double rho, lam, mu, nu, J, lam_c, mu_c, nu_c;
     int force_use_openmp = 0;
     int force_no_openmp = 0;
+    int precision = 128;
     Py_buffer points_buf, omega_buf, real_buf, imag_buf;
 
-    if (!PyArg_ParseTuple(args, "OOddddddddiiOO",
+    if (!PyArg_ParseTuple(args, "OOddddddddiiiOO",
                           &points_obj, &omega_obj,
                           &rho, &lam, &mu, &nu, &J, &lam_c, &mu_c, &nu_c,
-                          &force_use_openmp, &force_no_openmp,
+                          &force_use_openmp, &force_no_openmp, &precision,
                           &out_real_obj, &out_imag_obj)) {
+        return NULL;
+    }
+    if (precision != 64 && precision != 128) {
+        PyErr_SetString(PyExc_ValueError, "precision must be 64 or 128");
         return NULL;
     }
 
@@ -404,7 +410,7 @@ static PyObject* py_greens_mixed_force_points_vectorized(PyObject* self, PyObjec
         (double*)points_buf.buf, (int32_t)n_points,
         (double*)omega_buf.buf, (int32_t)n_omega,
         rho, lam, mu, nu, J, lam_c, mu_c, nu_c,
-        force_use_openmp, force_no_openmp,
+        force_use_openmp, force_no_openmp, precision,
         (double*)real_buf.buf, (double*)imag_buf.buf);
 
     PyBuffer_Release(&points_buf);

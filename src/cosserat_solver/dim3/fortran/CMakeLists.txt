@@ -1,7 +1,11 @@
+# Each kernel body lives in a *.inc file and is instantiated twice: <name>.f90
+# (quad, the reference) and <name>_f64.f90 (double). The *_c.f90 shims pick one.
 add_library(dim3_cosserat STATIC
   ${CMAKE_CURRENT_SOURCE_DIR}/dispersion_core.f90
+  ${CMAKE_CURRENT_SOURCE_DIR}/dispersion_core_f64.f90
   ${CMAKE_CURRENT_SOURCE_DIR}/dispersion_core_c.f90
   ${CMAKE_CURRENT_SOURCE_DIR}/cosserat_core.f90
+  ${CMAKE_CURRENT_SOURCE_DIR}/cosserat_core_f64.f90
   ${CMAKE_CURRENT_SOURCE_DIR}/cosserat_core_c.f90
 )
 target_link_libraries(dim3_cosserat PUBLIC kinds)
@@ -21,6 +25,7 @@ endif()
 
 add_library(dim3_elastic STATIC
   ${CMAKE_CURRENT_SOURCE_DIR}/elastic_core.f90
+  ${CMAKE_CURRENT_SOURCE_DIR}/elastic_core_f64.f90
   ${CMAKE_CURRENT_SOURCE_DIR}/elastic_core_c.f90
 )
 target_link_libraries(dim3_elastic PUBLIC kinds)

@@ -7,10 +7,9 @@ from loguru import logger
 
 import cosserat_solver.fourier as fourier
 from cosserat_solver import consts
-from cosserat_solver.greens_wrapper import (
-    FORTRAN_AVAILABLE,
-    evaluate_greens_points_fortran,
-)
+from cosserat_solver.consts import Backend, OpenMP, Precision
+from cosserat_solver.greens import GreensFunction, fortran_available
+from cosserat_solver.material import Material
 from cosserat_solver.source import SourceSpectrum
 
 
@@ -124,6 +123,7 @@ def compute_source_radial_tensor(
     use_fortran: bool = True,
     force_use_openmp: bool = False,
     force_no_openmp: bool = False,
+    precision: Precision | str | None = None,
     time_indices: np.ndarray | None = None,
     radial_chunk_size: int | None = None,
     center: np.ndarray | None = None,
@@ -167,6 +167,8 @@ def compute_source_radial_tensor(
         If True, force OpenMP parallelization even for small batches.
     force_no_openmp : bool, default=False
         If True, disable OpenMP parallelization even for large batches.
+    precision : Precision | str | None, default=None
+        Green's function precision, "quad" or "double"; None means quad.
     time_indices : np.ndarray | None, default=None
         If given, only these indices of the N-sample output grid are retained (the
         snapshot stride). The full inverse FFT plus extension/refinement removal is
@@ -237,7 +239,7 @@ def compute_source_radial_tensor(
         logger.error(err)
         raise ValueError(err)
 
-    if not (use_fortran and FORTRAN_AVAILABLE):
+    if not (use_fortran and fortran_available(dim, material_type)):
         err = (
             "Spherical wavefields require the Fortran backend "
             "(the Python/mpmath path is orders of magnitude too slow)."
@@ -259,6 +261,14 @@ def compute_source_radial_tensor(
             logger.error(err)
             raise ValueError(err)
 
+    greens = GreensFunction(
+        Material.from_dict(material_params, material_type),
+        dim=dim,
+        backend=Backend.FORTRAN,
+        openmp=OpenMP.from_flags(force_use_openmp, force_no_openmp),
+        precision=precision,
+    )
+
     n_radii = radii.shape[0]
     chunk = radial_chunk_size if radial_chunk_size is not None else n_radii
 
@@ -275,17 +285,9 @@ def compute_source_radial_tensor(
         )
 
         def f_hat(omega_array: np.ndarray, points: np.ndarray = points) -> np.ndarray:
-            # (n_chunk, n_omega, 6, 6)
-            G = evaluate_greens_points_fortran(
-                points,
-                dim,
-                omega_array,
-                material_params,
-                material_type,
-                force_use_openmp=force_use_openmp,
-                force_no_openmp=force_no_openmp,
-            )
-            # Apply the source spectrum exactly once (the batched backend does not).
+            # (n_chunk, n_omega, 6, 6), one native call for the whole chunk.
+            G = greens.evaluate(points, omega_array)
+            # The Green's function excludes the Source; apply its spectrum here.
             return G * source.spectrum_vectorized(omega_array)[None, :, None, None]
 
         # axis=1 is the frequency/time axis: g_time is (n_chunk, N, 6, 6). The full
@@ -525,6 +527,7 @@ def write_spherical_wavefield(
     use_fortran: bool = True,
     force_use_openmp: bool = False,
     force_no_openmp: bool = False,
+    precision: Precision | str | None = None,
     radial_chunk_size: int | None = None,
     compression: str | None = "gzip",
     write_xdmf: bool = True,
@@ -573,6 +576,8 @@ def write_spherical_wavefield(
         Must be True; spherical wavefields require the Fortran backend.
     force_use_openmp, force_no_openmp : bool
         OpenMP overrides passed through to the backend.
+    precision : Precision | str | None, default=None
+        Green's function precision, "quad" or "double"; None means quad.
     radial_chunk_size : int | None, default=None
         Radial chunking for the backend/transform workspace (see
         :func:`compute_source_radial_tensor`).
@@ -700,6 +705,7 @@ def write_spherical_wavefield(
                 use_fortran=use_fortran,
                 force_use_openmp=force_use_openmp,
                 force_no_openmp=force_no_openmp,
+                precision=precision,
                 time_indices=snapshot_idx,
                 radial_chunk_size=radial_chunk_size,
                 center=center,
