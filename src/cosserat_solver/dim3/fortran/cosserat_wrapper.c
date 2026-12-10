@@ -4,19 +4,19 @@
 // Fortran function declarations
 void greens_mixed_force_wrapper(double x[3], double omega, double rho, double lam, double mu,
                           double nu, double J, double lam_c, double mu_c, double nu_c,
-                          double G_real[6][6], double G_imag[6][6]);
+                          double G_real[/* 6 * 6, column-major */], double G_imag[/* 6 * 6, column-major */]);
 void greens_displacement_force_wrapper(double x[3], double omega, double rho, double lam, double mu,
                           double nu, double J, double lam_c, double mu_c, double nu_c,
-                          double G_real[6][3], double G_imag[6][3]);
+                          double G_real[/* 6 * 3, column-major */], double G_imag[/* 6 * 3, column-major */]);
 void greens_rotation_force_wrapper(double x[3], double omega, double rho, double lam, double mu,
                           double nu, double J, double lam_c, double mu_c, double nu_c,
-                          double G_real[6][3], double G_imag[6][3]);
+                          double G_real[/* 6 * 3, column-major */], double G_imag[/* 6 * 3, column-major */]);
 void greens_displacement_force_static_wrapper(double x[3], double rho, double lam, double mu, double nu,
                                          double J, double lam_c, double mu_c, double nu_c,
-                                         double G_real[6][3], double G_imag[6][3]);
+                                         double G_real[/* 6 * 3, column-major */], double G_imag[/* 6 * 3, column-major */]);
 void greens_rotation_force_static_wrapper(double x[3], double rho, double lam, double mu, double nu,
                                          double J, double lam_c, double mu_c, double nu_c,
-                                         double G_real[6][3], double G_imag[6][3]);
+                                         double G_real[/* 6 * 3, column-major */], double G_imag[/* 6 * 3, column-major */]);
 void greens_mixed_force_vectorized_wrapper(double x[3], double omega[], int n_omega,
                                             double rho, double lam, double mu, double nu,
                                             double J, double lam_c, double mu_c, double nu_c,
