@@ -197,7 +197,19 @@ def _parse_spherical_wavefield(block: object, sources: list) -> dict:
 
 def read(
     file_path: str,
-) -> tuple[int, int, int, dict, list, dict, int, dict, dict | None, dict]:
+) -> tuple[
+    int,
+    int,
+    int,
+    dict,
+    list,
+    dict,
+    int,
+    dict,
+    dict | None,
+    dict,
+    consts.Precision | None,
+]:
     """
     Read a YAML file and return its contents as a dictionary.
     All substitution of default values should occur here.
@@ -284,6 +296,10 @@ def read(
 
     full_yaml: dict
         The full contents of the YAML file as a dictionary.
+
+    precision: consts.Precision | None
+        Optional top-level 'precision' key: 'quad' or 'double'. None when absent,
+        meaning the backend's own precision (quad for Fortran).
     """
     with open(file_path) as file:
         data = yaml.safe_load(file)
@@ -361,6 +377,20 @@ def read(
         backend=backend,
         backend_code=backend_code,
     )
+
+    logger.debug("Reading precision key...")
+    if "precision" in data:
+        precision = consts.Precision.parse(data.pop("precision"))
+        logger.debug(
+            "Precision {precision} read successfully.",
+            precision=precision.name.lower(),
+        )
+    else:
+        logger.debug(
+            "Missing 'precision' key in YAML file, but it is not required. "
+            "Using the backend's own precision (quad for Fortran)."
+        )
+        precision = None
 
     # from here, we assume that the dimension, material_type, and backend are valid
 
@@ -757,4 +787,5 @@ def read(
         receivers,
         spherical_wavefield,
         data_copy,
+        precision,
     )

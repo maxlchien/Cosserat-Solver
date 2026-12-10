@@ -51,9 +51,10 @@ def kind(request):
 
 
 @needs_fortran
-def test_fortran_matches_python_3d(kind):
-    """Both 3D adapters satisfy the same interface and agree."""
-    fortran = GreensFunction(material(kind), backend="fortran")
+@pytest.mark.parametrize("precision", ["quad", "double"])
+def test_fortran_matches_python_3d(kind, precision):
+    """Both 3D adapters, at either Fortran precision, satisfy the interface and agree."""
+    fortran = GreensFunction(material(kind), backend="fortran", precision=precision)
     python = GreensFunction(material(kind), backend="python")
     np.testing.assert_allclose(
         fortran.evaluate(POINTS_3D, OMEGA),
@@ -63,11 +64,32 @@ def test_fortran_matches_python_3d(kind):
     )
 
 
-@pytest.mark.parametrize(
-    "backend", ["python", pytest.param("fortran", marks=needs_fortran)]
-)
-def test_evaluate_shape_and_per_point_consistency(kind, backend):
-    greens = GreensFunction(material(kind), backend=backend)
+ADAPTERS = [
+    pytest.param({"backend": "python"}, id="python"),
+    pytest.param({"backend": "fortran"}, marks=needs_fortran, id="fortran-quad"),
+    pytest.param(
+        {"backend": "fortran", "precision": "double"},
+        marks=needs_fortran,
+        id="fortran-double",
+    ),
+]
+
+
+@needs_fortran
+def test_fortran_double_matches_quad(kind):
+    quad = GreensFunction(material(kind), backend="fortran", precision="quad")
+    double = GreensFunction(material(kind), backend="fortran", precision="double")
+    np.testing.assert_allclose(
+        double.evaluate(POINTS_3D, OMEGA),
+        quad.evaluate(POINTS_3D, OMEGA),
+        rtol=1e-10,
+        atol=1e-12,
+    )
+
+
+@pytest.mark.parametrize("adapter", ADAPTERS)
+def test_evaluate_shape_and_per_point_consistency(kind, adapter):
+    greens = GreensFunction(material(kind), **adapter)
     G = greens.evaluate(POINTS_3D, OMEGA)
     assert G.shape == (len(POINTS_3D), len(OMEGA), 6, 6)
     assert G.dtype == np.complex128
@@ -75,11 +97,9 @@ def test_evaluate_shape_and_per_point_consistency(kind, backend):
         np.testing.assert_array_equal(G[i], greens.evaluate(x[None, :], OMEGA)[0])
 
 
-@pytest.mark.parametrize(
-    "backend", ["python", pytest.param("fortran", marks=needs_fortran)]
-)
-def test_elastic_has_no_rotation(backend):
-    G = GreensFunction(material(MaterialType.ELASTIC), backend=backend).evaluate(
+@pytest.mark.parametrize("adapter", ADAPTERS)
+def test_elastic_has_no_rotation(adapter):
+    G = GreensFunction(material(MaterialType.ELASTIC), **adapter).evaluate(
         POINTS_3D, OMEGA
     )
     assert np.all(G[..., 3:, :] == 0)
@@ -99,12 +119,13 @@ def test_elastic_ignores_cosserat_parameters():
 
 
 @needs_fortran
-def test_openmp_policy_does_not_change_results(kind):
+@pytest.mark.parametrize("precision", ["quad", "double"])
+def test_openmp_policy_does_not_change_results(kind, precision):
     omega = np.linspace(0.1, 500.0, 2001)  # above the auto-parallel threshold
     results = [
-        GreensFunction(material(kind), backend="fortran", openmp=policy).evaluate(
-            POINTS_3D[:1], omega
-        )
+        GreensFunction(
+            material(kind), backend="fortran", openmp=policy, precision=precision
+        ).evaluate(POINTS_3D[:1], omega)
         for policy in ("auto", "on", "off")
     ]
     np.testing.assert_array_equal(results[0], results[1])
@@ -129,6 +150,13 @@ def test_auto_prefers_fortran_at_quad(kind):
     assert greens.openmp == OpenMP.AUTO
 
 
+@needs_fortran
+def test_fortran_double_is_selectable(kind):
+    greens = GreensFunction(material(kind), precision="double")
+    assert greens.backend == Backend.FORTRAN
+    assert greens.precision == Precision.DOUBLE
+
+
 def test_python_backend_is_double(kind):
     assert (
         GreensFunction(material(kind), backend="python").precision == Precision.DOUBLE
@@ -138,6 +166,13 @@ def test_python_backend_is_double(kind):
 def test_auto_falls_back_to_python_when_fortran_missing(monkeypatch, kind):
     monkeypatch.setattr(greens_module, "fortran_available", lambda *_: False)
     greens = GreensFunction(material(kind))
+    assert greens.backend == Backend.PYTHON
+    assert greens.precision == Precision.DOUBLE
+
+
+def test_auto_fallback_keeps_requested_double(monkeypatch):
+    monkeypatch.setattr(greens_module, "fortran_available", lambda *_: False)
+    greens = GreensFunction(material(MaterialType.COSSERAT), precision="double")
     assert greens.backend == Backend.PYTHON
     assert greens.precision == Precision.DOUBLE
 
@@ -159,9 +194,10 @@ def test_explicit_fortran_missing_raises(monkeypatch):
     [
         ({"backend": "python", "precision": "quad"}, "cannot evaluate at quad"),
         pytest.param(
-            {"backend": "fortran", "precision": "double"},
+            {"dim": 2, "backend": "fortran", "precision": "double"},
             "cannot evaluate at double",
             marks=needs_fortran,
+            id="2d-fortran-double",
         ),
         ({"dim": 4}, "Invalid dimension"),
         ({"backend": "gpu"}, "Invalid Backend"),

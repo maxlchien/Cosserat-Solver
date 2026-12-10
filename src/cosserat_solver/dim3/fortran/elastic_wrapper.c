@@ -12,6 +12,7 @@ void greens_displacement_force_points_vectorized_wrapper(double points[/* 3 * n_
                           double omega[], int n_omega,
                           double rho, double lam, double mu,
                           int force_use_openmp, int force_no_openmp,
+                          int precision /* bits: 64 or 128 */,
                           double G_real[/* n_points * n_omega * 3 * 3 */],
                           double G_imag[/* n_points * n_omega * 3 * 3 */]);
 
@@ -163,13 +164,18 @@ static PyObject* py_greens_displacement_force_points_vectorized(PyObject* self, 
     double rho, lam, mu;
     int force_use_openmp = 0;
     int force_no_openmp = 0;
+    int precision = 128;
     Py_buffer points_buf, omega_buf, real_buf, imag_buf;
 
-    if (!PyArg_ParseTuple(args, "OOdddiiOO",
+    if (!PyArg_ParseTuple(args, "OOdddiiiOO",
                           &points_obj, &omega_obj,
                           &rho, &lam, &mu,
-                          &force_use_openmp, &force_no_openmp,
+                          &force_use_openmp, &force_no_openmp, &precision,
                           &out_real_obj, &out_imag_obj)) {
+        return NULL;
+    }
+    if (precision != 64 && precision != 128) {
+        PyErr_SetString(PyExc_ValueError, "precision must be 64 or 128");
         return NULL;
     }
 
@@ -211,7 +217,7 @@ static PyObject* py_greens_displacement_force_points_vectorized(PyObject* self, 
         (double*)points_buf.buf, (int32_t)n_points,
         (double*)omega_buf.buf, (int32_t)n_omega,
         rho, lam, mu,
-        force_use_openmp, force_no_openmp,
+        force_use_openmp, force_no_openmp, precision,
         (double*)real_buf.buf, (double*)imag_buf.buf);
 
     PyBuffer_Release(&points_buf);

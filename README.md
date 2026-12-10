@@ -99,6 +99,11 @@ For arbitrary precision compatible media, the Python backend must be used.
 | Cosserat| 2|&check;|
 | Elastic | 3| &check;|
 | Cosserat| 3| &check;|
+#### Precision `--precision quad` or `--precision double`
+The precision of the Green's function evaluation in the 3D Fortran backend.
+`quad` (the default) is the reference; `double` is roughly 8-20x faster.
+This can also be specified in the parameter file, but the flag will override anything specified in the parameter file.
+The 3D Python backend always evaluates in double; the 2D backends do not accept this option.
 #### OpenMP control `--force-use-openmp`, `--force-no-openmp`
 When the Fortran backend is used, OpenMP can be used to parallelize computation.
 By default, OpenMP is used (when available) for arrays larger than 1000 elements.
@@ -123,6 +128,7 @@ With `--debug`, DEBUG logging is printed to both.
 dimension: 3
 material_type: cosserat
 backend: fortran # defaults to fortran. either fortran, python, or auto (auto will choose fortran if available, otherwise python)
+# precision: quad # optional. quad (default for fortran) or double (faster)
 
 material_params:
   rho: 2300
@@ -187,6 +193,13 @@ See the CLI flag section for more details.
 `fortran` and `python` force the respective backends to be used; `auto` defaults to Fortran but uses Python if unavailable.
 
 Default: Fortran
+
+#### Precision `precision: quad` or `precision: double` (optional)
+See the CLI flag section for more details.
+The precision of the Green's function evaluation: `quad` is the reference, `double` is faster.
+When omitted, the backend's own precision is used (quad for Fortran, double for the 3D Python backend).
+
+Default: quad (Fortran)
 
 #### Material parameters `material_params:`
 An object containing the following attributes:
