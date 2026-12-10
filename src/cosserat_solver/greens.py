@@ -29,8 +29,26 @@ from cosserat_solver.consts import (
 )
 from cosserat_solver.material import Material
 
-# Kernel: (x of shape (dim,), omega of shape (m,)) -> complex (m, c, c)
+# Kernel: (points of shape (n, dim), omega of shape (m,)) -> complex (n, m, c, c)
 Kernel = Callable[[np.ndarray, np.ndarray], np.ndarray]
+# PointKernel: (x of shape (dim,), omega of shape (m,)) -> complex (m, c, c)
+PointKernel = Callable[[np.ndarray, np.ndarray], np.ndarray]
+
+
+def _per_point(point_kernel: PointKernel, components: int) -> Kernel:
+    """Lift a single-point kernel to a points kernel for backends that cannot batch."""
+
+    def kernel(points: np.ndarray, omega: np.ndarray) -> np.ndarray:
+        out = np.empty(
+            (points.shape[0], omega.shape[0], components, components),
+            dtype=np.complex128,
+        )
+        for i, x in enumerate(points):
+            out[i] = point_kernel(x, omega)
+        return out
+
+    return kernel
+
 
 # Precisions each backend can evaluate at, per dimension. The 2D Python backend is
 # governed by ``digits_precision`` (mpmath) instead, so it accepts no Precision.
@@ -222,7 +240,7 @@ class GreensFunction:
                         force_no_openmp=no_omp,
                     )
 
-                return kernel_2d_fortran
+                return _per_point(kernel_2d_fortran, 3)
 
             from cosserat_solver.dim2.integrator import Integrator  # noqa: PLC0415
 
@@ -236,7 +254,7 @@ class GreensFunction:
                     dtype=np.complex128,
                 ).reshape(len(omega), 3, 3)
 
-            return kernel_2d_python
+            return _per_point(kernel_2d_python, 3)
 
         elastic = self.material.kind == MaterialType.ELASTIC
         if self.backend == Backend.FORTRAN:
@@ -245,9 +263,14 @@ class GreensFunction:
             else:
                 import cosserat_solver.dim3._cosserat_core_wrapper as core  # noqa: PLC0415
 
-            def kernel_3d_fortran(x: np.ndarray, omega: np.ndarray) -> np.ndarray:
-                return core.greens_mixed_force_vectorized(
-                    x, omega, *params, force_use_openmp=use_omp, force_no_openmp=no_omp
+            def kernel_3d_fortran(points: np.ndarray, omega: np.ndarray) -> np.ndarray:
+                # One native call for the whole (points x frequencies) batch.
+                return core.greens_mixed_force_points_vectorized(
+                    points,
+                    omega,
+                    *params,
+                    force_use_openmp=use_omp,
+                    force_no_openmp=no_omp,
                 )
 
             return kernel_3d_fortran
@@ -263,7 +286,7 @@ class GreensFunction:
                 dtype=np.complex128,
             ).reshape(len(omega), 6, 6)
 
-        return kernel_3d_python
+        return _per_point(kernel_3d_python, 6)
 
     # ------------------------------------------------------------------ evaluation
 
@@ -293,13 +316,12 @@ class GreensFunction:
         if omega.ndim != 1:
             _fail(f"omega must be a 1D array, got shape {omega.shape}.")
 
-        c = self.components
-        out = np.empty((points.shape[0], omega.shape[0], c, c), dtype=np.complex128)
-        if omega.shape[0] == 0:
-            return out
-        for i, x in enumerate(points):
-            out[i] = self._kernel(x, omega)
-        return out
+        if omega.shape[0] == 0 or points.shape[0] == 0:
+            c = self.components
+            return np.empty(
+                (points.shape[0], omega.shape[0], c, c), dtype=np.complex128
+            )
+        return self._kernel(points, omega)
 
     def __repr__(self) -> str:
         precision = "mpmath" if self.precision is None else self.precision.name.lower()

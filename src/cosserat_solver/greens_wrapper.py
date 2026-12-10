@@ -85,6 +85,41 @@ def evaluate_greens_fortran(
     return greens.evaluate(_single_point(x, dim), omega_array)[0]
 
 
+def evaluate_greens_points_fortran(
+    points: np.ndarray,
+    dim: int,
+    omega_array: np.ndarray,
+    material_params: dict,
+    material_type: int = MATERIAL_TYPE_COSSERAT,
+    force_use_openmp: bool = False,
+    force_no_openmp: bool = False,
+) -> np.ndarray:
+    """Deprecated. Green's function over (points x frequencies), shape (n, m, 6, 6)."""
+    _deprecated("evaluate_greens_points_fortran")
+    if dim != DIMENSION_3D:
+        err = f"Batched points evaluation supports dim == 3 only, got {dim}."
+        logger.error(err)
+        raise ValueError(err)
+    openmp = OpenMP.from_flags(force_use_openmp, force_no_openmp)
+    points = np.asarray(points, dtype=float)
+    if points.ndim != 2 or points.shape[1] != 3:
+        err = "points must have shape (n_points, 3)."
+        logger.error(err)
+        raise ValueError(err)
+    omega_array = np.asarray(omega_array, dtype=float)
+    if omega_array.ndim == 1 and omega_array.shape[0] == 0:
+        err = "omega must contain at least one frequency"
+        logger.error(err)
+        raise ValueError(err)
+    greens = GreensFunction(
+        Material.from_dict(material_params, material_type),
+        dim=dim,
+        backend=Backend.FORTRAN,
+        openmp=openmp,
+    )
+    return greens.evaluate(points, omega_array)
+
+
 def evaluate_greens_python(
     x: np.ndarray,
     dim: int,
