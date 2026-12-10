@@ -52,6 +52,13 @@ def main() -> None:
         help="Explicitly use Python backend (slower, arbitrary precision). Disables Fortran.",
     )
     parser.add_argument(
+        "--precision",
+        choices=["quad", "double"],
+        default=None,
+        help="Green's function precision: quad (default for Fortran, the reference) or double "
+        "(roughly 15-20x faster). Overrides the YAML 'precision' key.",
+    )
+    parser.add_argument(
         "--force-use-openmp",
         action="store_true",
         help="Force OpenMP parallelization even for small arrays (incompatible with --force-no-openmp).",
@@ -112,6 +119,7 @@ def main() -> None:
         receivers,
         spherical_wavefield,
         full_yaml,
+        precision_from_yaml,
     ) = cosserat_solver.read_yaml.read(args.yaml)
     logger.info("Configuration read successfully from YAML file.")
     logger.info("Parameters:")
@@ -168,6 +176,29 @@ def main() -> None:
     else:
         logger.error("Invalid backend: {backend}", backend=backend)
         sys.exit(1)
+
+    # Precision: a command line flag overrides the YAML key; None means the
+    # backend's own precision (quad for Fortran).
+    precision = precision_from_yaml
+    if args.precision is not None:
+        precision_from_flag = consts.Precision.parse(args.precision)
+        if (
+            precision_from_yaml is not None
+            and precision_from_flag != precision_from_yaml
+        ):
+            logger.warning(
+                "Precision specified in YAML ({yaml}) and via command line flag ({flag}) "
+                "are different. Using command line flag.",
+                yaml=precision_from_yaml.name.lower(),
+                flag=precision_from_flag.name.lower(),
+            )
+        precision = precision_from_flag
+    logger.info(
+        "Precision: {precision}",
+        precision="backend default (quad for Fortran)"
+        if precision is None
+        else precision.name.lower(),
+    )
 
     # we intentionally use .get() with no default value since all of these should be present
     logger.info("Material parameters:")
@@ -423,6 +454,7 @@ def main() -> None:
             use_fortran=use_fortran,
             force_use_openmp=args.force_use_openmp,
             force_no_openmp=args.force_no_openmp,
+            precision=precision,
         )
     logger.info("=" * 40)
     logger.info("Finished trace generation step at {time}", time=datetime.now())
@@ -477,6 +509,7 @@ def main() -> None:
             use_fortran=use_fortran,
             force_use_openmp=args.force_use_openmp,
             force_no_openmp=args.force_no_openmp,
+            precision=precision,
             radial_chunk_size=spherical_wavefield["radial_chunk_size"],
             compression=spherical_wavefield["compression"],
             write_xdmf=spherical_wavefield["write_xdmf"],

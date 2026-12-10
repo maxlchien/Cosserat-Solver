@@ -7,7 +7,7 @@ from loguru import logger
 
 import cosserat_solver.fourier as fourier
 from cosserat_solver import consts
-from cosserat_solver.consts import Backend, OpenMP
+from cosserat_solver.consts import Backend, OpenMP, Precision
 from cosserat_solver.greens import GreensFunction, fortran_available
 from cosserat_solver.material import Material
 from cosserat_solver.source import SourceSpectrum
@@ -123,6 +123,7 @@ def compute_source_radial_tensor(
     use_fortran: bool = True,
     force_use_openmp: bool = False,
     force_no_openmp: bool = False,
+    precision: Precision | str | None = None,
     time_indices: np.ndarray | None = None,
     radial_chunk_size: int | None = None,
     center: np.ndarray | None = None,
@@ -166,6 +167,8 @@ def compute_source_radial_tensor(
         If True, force OpenMP parallelization even for small batches.
     force_no_openmp : bool, default=False
         If True, disable OpenMP parallelization even for large batches.
+    precision : Precision | str | None, default=None
+        Green's function precision, "quad" or "double"; None means quad.
     time_indices : np.ndarray | None, default=None
         If given, only these indices of the N-sample output grid are retained (the
         snapshot stride). The full inverse FFT plus extension/refinement removal is
@@ -263,6 +266,7 @@ def compute_source_radial_tensor(
         dim=dim,
         backend=Backend.FORTRAN,
         openmp=OpenMP.from_flags(force_use_openmp, force_no_openmp),
+        precision=precision,
     )
 
     n_radii = radii.shape[0]
@@ -523,6 +527,7 @@ def write_spherical_wavefield(
     use_fortran: bool = True,
     force_use_openmp: bool = False,
     force_no_openmp: bool = False,
+    precision: Precision | str | None = None,
     radial_chunk_size: int | None = None,
     compression: str | None = "gzip",
     write_xdmf: bool = True,
@@ -571,6 +576,8 @@ def write_spherical_wavefield(
         Must be True; spherical wavefields require the Fortran backend.
     force_use_openmp, force_no_openmp : bool
         OpenMP overrides passed through to the backend.
+    precision : Precision | str | None, default=None
+        Green's function precision, "quad" or "double"; None means quad.
     radial_chunk_size : int | None, default=None
         Radial chunking for the backend/transform workspace (see
         :func:`compute_source_radial_tensor`).
@@ -698,6 +705,7 @@ def write_spherical_wavefield(
                 use_fortran=use_fortran,
                 force_use_openmp=force_use_openmp,
                 force_no_openmp=force_no_openmp,
+                precision=precision,
                 time_indices=snapshot_idx,
                 radial_chunk_size=radial_chunk_size,
                 center=center,

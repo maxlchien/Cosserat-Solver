@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 import yaml
 
+from cosserat_solver import consts
 from cosserat_solver.read_yaml import read
 
 WAVEFIELD_INDEX = 8
@@ -273,3 +274,31 @@ def test_extra_keys_are_ignored(tmp_path):
     config["spherical_wavefield"] = block
     wf = read_wavefield(tmp_path, config)
     assert "not_a_real_key" not in wf
+
+
+# ---------------------------------------------------------------------------
+# precision (optional top-level key)
+# ---------------------------------------------------------------------------
+
+PRECISION_INDEX = 10
+
+
+def test_precision_absent_is_none(tmp_path):
+    assert write_and_read(tmp_path, base_config())[PRECISION_INDEX] is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("double", consts.Precision.DOUBLE), ("Quad", consts.Precision.QUAD)],
+)
+def test_precision_parses(tmp_path, value, expected):
+    config = base_config()
+    config["precision"] = value
+    assert write_and_read(tmp_path, config)[PRECISION_INDEX] is expected
+
+
+def test_precision_invalid_raises(tmp_path):
+    config = base_config()
+    config["precision"] = "single"
+    with pytest.raises(ValueError, match="Invalid Precision"):
+        write_and_read(tmp_path, config)
