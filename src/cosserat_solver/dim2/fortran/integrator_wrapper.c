@@ -774,8 +774,8 @@ static PyObject* py_greens_x_omega_vectorized(PyObject* self, PyObject* args) {
         for (int row = 0; row < 3; ++row) {
             PyObject* row_tuple = PyTuple_New(3);
             for (int col = 0; col < 3; ++col) {
-                /* Access G[i, row, col] - Fortran column-major ordering */
-                double complex val = G[i * 9 + row + col * 3];
+                /* G is Fortran G(n_omega, 3, 3), column-major: G(i, row, col) */
+                double complex val = G[i + n_omega * (row + 3 * col)];
                 PyTuple_SET_ITEM(row_tuple, col,
                     PyComplex_FromDoubles(creal(val), cimag(val)));
             }

@@ -421,3 +421,23 @@ def test_integral_1_0_fortran_vs_python(
     ), (
         f"Imaginary parts of integral_1_0 do not match: Fortran={integral_fortran.imag}, Python={integral_python.imag}"
     )
+
+
+def test_greens_x_omega_vectorized_matches_single_frequency_calls(material_parameters):
+    """A batch of frequencies gives the same matrices as one call per frequency.
+
+    One-frequency calls are what test_greens_wrapper compares against mpmath; with
+    more than one frequency the C wrapper must unpack Fortran's G(n_omega, 3, 3)
+    in column-major order (a wrong stride here scrambled entries across frequencies).
+    """
+    integrator = IntegratorFortran(
+        **{k: float(v) for k, v in material_parameters.items()}
+    )
+    x = [0.5, 0.3]
+    omega = np.array([10.0, 50.0, 100.0, 500.0, 1e3])
+
+    batched = integrator.greens_x_omega_vectorized(x, omega)
+    single = np.stack([integrator.greens_x_omega_vectorized(x, w) for w in omega])
+
+    assert batched.shape == (len(omega), 3, 3)
+    np.testing.assert_array_equal(batched, single)
