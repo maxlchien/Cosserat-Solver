@@ -17,7 +17,7 @@ import cosserat_solver.ricker
 import cosserat_solver.spherical_wavefield
 import cosserat_solver.trace_generator
 from cosserat_solver import consts
-from cosserat_solver.greens_wrapper import FORTRAN_AVAILABLE
+from cosserat_solver.greens import fortran_available
 
 
 def main() -> None:
@@ -287,12 +287,13 @@ def main() -> None:
         )
 
     # Handle backend selection
+    fortran_built = fortran_available(dim, material_type)
     use_fortran = True
     if backend == consts.BACKEND_PYTHON:
         # Explicitly requested Python backend
         use_fortran = False
         logger.info("Using Python backend (as requested)")
-    elif not FORTRAN_AVAILABLE:
+    elif not fortran_built:
         # Fortran not available
         if backend == consts.BACKEND_AUTO:
             use_fortran = False
@@ -319,7 +320,7 @@ def main() -> None:
 
     # Fail fast on wavefield prerequisites before the (potentially long) trace loop.
     if spherical_wavefield is not None:
-        if not (use_fortran and FORTRAN_AVAILABLE):
+        if not (use_fortran and fortran_built):
             logger.error(
                 "Spherical wavefield output requires the Fortran backend, but the "
                 "Python backend is selected or Fortran is unavailable."
