@@ -64,6 +64,58 @@ def test_fortran_matches_python_3d(kind, precision):
     )
 
 
+# 2D: the Fortran integrator against the mpmath one, through the module. The
+# per-integral comparisons live in dim2/test_integrator_core.py; this checks the
+# assembled Green's function.
+FORTRAN_2D = fortran_available(consts.DIMENSION_2D, MaterialType.COSSERAT)
+POINTS_2D = np.array([[0.5, 0.3], [1.0, 0.0], [2.0, 1.5], [0.1, 0.2]])
+OMEGA_2D = np.array([10.0, 50.0, 100.0, 500.0])
+
+
+def greens_2d(material_parameters, backend: str) -> GreensFunction:
+    return GreensFunction(
+        Material.from_dict(material_parameters, MaterialType.COSSERAT),
+        dim=2,
+        backend=backend,
+        digits_precision=consts.TEST_PRECISION,
+    )
+
+
+@pytest.mark.skipif(not FORTRAN_2D, reason="Fortran not built")
+def test_fortran_matches_python_2d(material_parameters):
+    fortran = greens_2d(material_parameters, "fortran").evaluate(POINTS_2D, OMEGA_2D)
+    python = greens_2d(material_parameters, "python").evaluate(POINTS_2D, OMEGA_2D)
+    assert fortran.shape == python.shape == (len(POINTS_2D), len(OMEGA_2D), 3, 3)
+    # Double rounding plus integration error, as in the integrator tests.
+    eps = np.finfo(np.float64).eps
+    tolerance = 10 * np.maximum(
+        1e3 * eps, 1e4 * eps * np.maximum(np.abs(fortran), np.abs(python))
+    )
+    mismatch = np.abs(fortran - python) > tolerance
+    assert not mismatch.any(), (
+        f"2D backends disagree at {np.argwhere(mismatch).tolist()}:\n"
+        f"Fortran:\n{fortran[mismatch]}\nPython:\n{python[mismatch]}"
+    )
+
+
+@pytest.mark.parametrize(
+    "backend",
+    [
+        pytest.param(
+            "fortran",
+            marks=pytest.mark.skipif(not FORTRAN_2D, reason="Fortran not built"),
+        ),
+        "python",
+    ],
+)
+def test_2d_is_finite_at_extreme_frequencies(material_parameters, backend):
+    G = greens_2d(material_parameters, backend).evaluate(
+        POINTS_2D, np.array([1e-6, 1e4])
+    )
+    assert G.dtype == np.complex128
+    assert np.all(np.isfinite(G))
+
+
 ADAPTERS = [
     pytest.param({"backend": "python"}, id="python"),
     pytest.param({"backend": "fortran"}, marks=needs_fortran, id="fortran-quad"),
@@ -264,10 +316,3 @@ def test_enums_parse_names_values_and_members():
 def test_material_from_dict_missing_keys():
     with pytest.raises(ValueError, match="Missing material parameters"):
         Material.from_dict({"rho": 1.0, "lam": 1.0, "mu": 1.0}, "cosserat")
-
-
-def test_deprecated_shims_warn():
-    from cosserat_solver.greens_wrapper import evaluate_greens_python  # noqa: PLC0415
-
-    with pytest.warns(DeprecationWarning, match="GreensFunction"):
-        evaluate_greens_python(POINTS_3D[0], 3, 1.0, COSSERAT_PARAMS)

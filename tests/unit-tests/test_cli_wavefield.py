@@ -14,10 +14,10 @@ import pytest
 import yaml
 
 import cosserat_solver.cli as cli
-from cosserat_solver.greens_wrapper import FORTRAN_AVAILABLE
+from cosserat_solver.greens import fortran_available
 
 pytest_fortran = pytest.mark.skipif(
-    not FORTRAN_AVAILABLE, reason="Fortran backend not available"
+    not fortran_available(3, "cosserat"), reason="Fortran backend not available"
 )
 
 
