@@ -1,5 +1,7 @@
 # Plan: Green's function module and call-time precision
 
+**Status: done.** Steps 1–5 merged as PRs #44–#48 (step 4 is Cosserat-Viewer#1). Kept as the record of the plan.
+
 Decided 2026-12-10. Vocabulary: `GLOSSARY.md`. Decisions: ADR-0001, ADR-0002.
 
 ## Shape

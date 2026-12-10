@@ -12,17 +12,23 @@ so results are free of grid-discretization error. It computes point seismograms,
 the full wavefield.
 
 3D elastic and Cosserat are tested and implemented. 2D Cosserat has an
-implementation but is untested and may be inaccurate.
+implementation whose Fortran backend is checked against the mpmath one, but it has
+no reference traces and may be inaccurate.
 
 ## Layout
 
 - `src/cosserat_solver/` — the package.
   - `cli.py` — entry point for the `cosserat-solver` console script.
-  - `greens_wrapper.py` — unified Green's-function interface; picks Fortran or Python backend.
-  - `trace_generator.py` — generates traces (accepts the OpenMP flags below).
+  - `greens.py` — the Green's function module: `GreensFunction(material, dim, backend, openmp, precision)`
+    with one `evaluate(points, omega)`; the only place that picks a backend.
+  - `material.py` — `Material` (typed material parameters; `Material.from_dict`).
+  - `consts.py` — constants plus the `MaterialType`, `Backend`, `OpenMP`, `Precision` enums.
+  - `trace_generator.py` — generates traces (accepts the backend/OpenMP/precision options below).
   - `dim3/` — 3D `cosserat`, `elastic`, `dispersion` + their `_*_core_wrapper.py` native wrappers.
-  - `dim2/` — 2D (untested).
-  - `fourier.py`, `ricker.py`, `source.py`, `read_yaml.py`, `consts.py`, `spherical_wavefield.py`.
+    Each Fortran kernel body lives in one `*.inc` file, included by a quad module
+    (`<name>.f90`) and a double module (`<name>_f64.f90`).
+  - `dim2/` — 2D (no reference traces).
+  - `fourier.py`, `ricker.py`, `source.py`, `read_yaml.py`, `spherical_wavefield.py`.
   - `*/CMakeLists.txt`, `fortran_common/` — native (Fortran) sources built via scikit-build-core/CMake.
 - `tests/` — `unit-tests/`, `displacement-tests/` (gated), `examples/` (gated).
 - `examples/` — runnable examples with Snakemake `Snakefile`s.
@@ -30,17 +36,30 @@ implementation but is untested and may be inaccurate.
 
 ## Backends
 
-Green's-function computation has Fortran implementations, wrapped in C and then in
-Python. The wrappers support **vectorized** computation over multiple frequencies or
-locations, which avoids repeated round-trips into the backend. Vectorized functions
-use **OpenMP by default**, and accept arguments to force it on or off.
+Everything that evaluates the Green's function goes through `GreensFunction`
+(`greens.py`). Construct it once per material; construction resolves and validates
+the backend, OpenMP policy and precision, and `evaluate(points (n, dim), omega (m,))`
+returns `(n, m, c, c)` with no further policy work. The Source spectrum is not part of
+it; callers multiply it in. See `GLOSSARY.md` and `docs/adr/`.
 
-- Python-level API: `force_use_openmp` / `force_no_openmp` (bools) on
-  `trace_generator` and `spherical_wavefield` entry points. They are mutually exclusive.
-- CLI: `--force-use-openmp` / `--force-no-openmp` (mutually exclusive).
-- The Fortran backend is optional. If the native extensions are not built,
-  `greens_wrapper` falls back to a slower Python implementation and emits a warning
-  (`FORTRAN_AVAILABLE` / `HAS_FORTRAN` reflect availability).
+- **Backend** (`Backend.AUTO | FORTRAN | PYTHON`): Fortran implementations wrapped
+  in C and then Python, or a slower Python one (numpy in 3D, mpmath in 2D). The
+  Fortran extensions are optional; `fortran_available(dim, material_type)` reports
+  each one. `AUTO` falls back to Python with a warning; an explicit `FORTRAN` raises.
+- **Precision** (`Precision.QUAD | DOUBLE`): 3D Fortran defaults to quad (the
+  reference) and can run double (~10x faster); 3D Python is double only; 2D Fortran
+  is quad only; 2D Python takes `digits_precision` instead. A precision the backend
+  cannot provide raises, it is never silently lowered. No spectrum truncation
+  (ADR-0001); precision is a call-time choice (ADR-0002).
+  CLI `--precision quad|double` or YAML `precision:`; omitted means the backend default.
+- **OpenMP policy** (`OpenMP.AUTO | ON | OFF`): vectorized Fortran routines use
+  OpenMP by default. `GreensFunction` and `generate_trace` take `openmp=`;
+  `generate_trace` and the spherical wavefield functions also take the mutually
+  exclusive `force_use_openmp` / `force_no_openmp` bools; the CLI takes
+  `--force-use-openmp` / `--force-no-openmp`.
+- Native signatures: changing a C/Fortran entry point changes what consumers'
+  `.so` must match; the cosserat-viewer builds its own extensions from this tree
+  (editable path dependency), so it needs a rebuild too.
 
 ## Build / install
 
