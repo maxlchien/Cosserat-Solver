@@ -230,7 +230,7 @@ def cont_irfft(func, simulation_params: dict) -> tuple[np.ndarray, np.ndarray]:
 
 
 def cont_ifft(
-    f_hat: Callable[[float], complex] | Callable[[np.ndarray], np.ndarray],
+    f_hat: Callable[[np.ndarray], np.ndarray],
     simulation_params: dict,
 ) -> tuple[np.ndarray, np.ndarray]:
     """
@@ -243,8 +243,10 @@ def cont_ifft(
     Parameters
     ----------
     f_hat : callable
-        Function with signature f_hat(omega: float) -> complex or vectorized as f_hat(omega: np.ndarray) -> np.ndarray
-        Returns the continuous Fourier transform at angular frequency omega.
+        Vectorized function f_hat(omega: np.ndarray) -> np.ndarray, called once with the
+        whole frequency array. Returns the continuous Fourier transform at each angular
+        frequency, with frequency along axis 0. Wrap a scalar-only function with
+        ``np.vectorize`` (or a loop) before passing it.
         Should be conjugate symmetric (f_hat(-ω) = conj(f_hat(ω))) for real signals.
     simulation_params : dict
         Dictionary containing:
@@ -278,12 +280,7 @@ def cont_ifft(
     expanded_time = _oversampled_time_array(simulation_params)
     omega_array = _omega_array(simulation_params)
 
-    try:
-        # vectorized
-        freq_samples = f_hat(omega_array)
-    except Exception:
-        # nonvectorized
-        freq_samples = np.array([f_hat(omega) for omega in omega_array])
+    freq_samples = np.asarray(f_hat(omega_array))
 
     freq_samples = np.conj(freq_samples)  # conjugate to match fourier convention
 

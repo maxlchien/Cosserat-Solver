@@ -23,6 +23,10 @@ from cosserat_solver.greens_wrapper import (
     evaluate_greens_python,
 )
 
+# greens_wrapper is a deprecated shim over cosserat_solver.greens; these tests keep
+# covering it until it is removed. test_greens.py checks that the shims warn.
+pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
+
 # Test spatial positions
 POSITIONS = [
     np.array([0.5, 0.3]),
